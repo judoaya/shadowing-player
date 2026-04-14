@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>シャドーイングプレイヤー</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f0; color: #1a1a1a; min-height: 100vh; }
+#app { max-width: 680px; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 16px; font-weight: 500; color: #555; margin-bottom: 1rem; padding-top: 0.5rem; }
+.upload-area { background: #fff; border: 1px solid #e0e0d8; border-radius: 12px; padding: 1rem; margin-bottom: 1rem; display: flex; flex-direction: column; gap: 10px; }
+.upload-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.upload-label { font-size: 13px; color: #888; min-width: 65px; }
+.file-name { font-size: 13px; color: #aaa; }
+.btn { background: transparent; border: 1px solid #ccc; border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; color: #333; transition: background 0.15s; }
+.btn:hover { background: #f0f0eb; }
+.btn-play { min-width: 80px; font-size: 14px; }
+.video-wrap { background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; margin-bottom: 0.5rem; }
+.video-wrap.audio-mode { aspect-ratio: unset; min-height: 60px; background: #1a1a1a; padding: 1rem; }
+video { width: 100%; height: 100%; display: none; }
+audio { width: 100%; display: none; }
+.media-hint { color: #666; font-size: 13px; }
+.progress-row { display: flex; align-items: center; gap: 8px; margin-bottom: 0.75rem; }
+.time-label { font-size: 12px; color: #888; min-width: 36px; }
+input[type=range] { flex: 1; height: 4px; accent-color: #555; cursor: pointer; }
+.controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 1rem; }
+.speed-row { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px; }
+.speed-label { font-size: 13px; color: #888; white-space: nowrap; }
+.speed-val { font-size: 13px; font-weight: 500; min-width: 34px; }
+.loop-btn { font-size: 12px; padding: 5px 10px; }
+.loop-on { background: #e8f0fe; border-color: #4a7fd4; color: #2a5ab8; }
+.subtitle-area { background: #fff; border: 1px solid #e0e0d8; border-radius: 12px; overflow: hidden; max-height: 280px; overflow-y: auto; }
+.sub-line { padding: 10px 14px; font-size: 15px; line-height: 1.65; color: #999; border-bottom: 1px solid #f0f0eb; cursor: pointer; transition: background 0.1s; }
+.sub-line:last-child { border-bottom: none; }
+.sub-line:hover { background: #f8f8f4; }
+.sub-line.active { color: #1a1a1a; background: #eef3ff; font-weight: 500; }
+.sub-line.past { color: #ccc; }
+.hint { font-size: 13px; color: #bbb; text-align: center; padding: 2rem 1rem; }
+@media (prefers-color-scheme: dark) {
+  body { background: #1a1a1a; color: #e0e0e0; }
+  .upload-area, .subtitle-area { background: #252525; border-color: #333; }
+  .btn { border-color: #444; color: #ccc; }
+  .btn:hover { background: #333; }
+  .video-wrap.audio-mode { background: #111; }
+  .sub-line { color: #666; border-bottom-color: #2a2a2a; }
+  .sub-line:hover { background: #2a2a2a; }
+  .sub-line.active { color: #e0e0e0; background: #1e2a3a; }
+  .sub-line.past { color: #444; }
+  .loop-on { background: #1e2a3a; border-color: #4a7fd4; color: #7aaaf0; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>シャドーイングプレイヤー</h1>
+
+  <div class="upload-area">
+    <div class="upload-row">
+      <span class="upload-label">動画 / 音声</span>
+      <button class="btn" onclick="document.getElementById('mediaInput').click()">ファイルを選択</button>
+      <span class="file-name" id="mediaName">未選択</span>
+      <input type="file" id="mediaInput" accept="video/*,audio/*" style="display:none">
+    </div>
+    <div class="upload-row">
+      <span class="upload-label">SRTファイル</span>
+      <button class="btn" onclick="document.getElementById('srtInput').click()">ファイルを選択</button>
+      <span class="file-name" id="srtName">未選択</span>
+      <input type="file" id="srtInput" accept=".srt,.txt" style="display:none">
+    </div>
+  </div>
+
+  <div class="video-wrap" id="videoWrap">
+    <video id="videoEl" controls></video>
+    <audio id="audioEl" controls></audio>
+    <span class="media-hint" id="mediaHint">動画または音声ファイルを読み込んでください</span>
+  </div>
+
+  <div class="progress-row">
+    <span class="time-label" id="curTime">0:00</span>
+    <input type="range" id="progressBar" min="0" max="100" value="0" step="0.1">
+    <span class="time-label" id="durTime" style="text-align:right;">0:00</span>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-play" id="playBtn" onclick="togglePlay()">▶ 再生</button>
+    <button class="btn loop-btn" id="loopBtn" onclick="toggleLoop()">ループ: OFF</button>
+    <div class="speed-row">
+      <span class="speed-label">速度</span>
+      <input type="range" id="speedSlider" min="0.5" max="1.5" step="0.05" value="1.0" oninput="setSpeed(this.value)">
+      <span class="speed-val" id="speedVal">1.0x</span>
+    </div>
+  </div>
+
+  <div class="subtitle-area" id="subtitleArea">
+    <div class="hint" id="subHint">SRTファイルを読み込むと字幕が表示されます</div>
+  </div>
+</div>
+
+<script>
+let mediaEl = null;
+let subtitles = [];
+let loopMode = false;
+let loopStart = 0, loopEnd = 0;
+let activeIdx = -1;
+
+function parseSRT(text) {
+  const blocks = text.trim().replace(/\r\n/g, '\n').split(/\n\n+/);
+  const result = [];
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    const timeLine = lines.find(l => l.includes('-->'));
+    if (!timeLine) continue;
+    const [startStr, endStr] = timeLine.split('-->').map(s => s.trim());
+    const start = timeToSec(startStr);
+    const end = timeToSec(endStr);
+    const textLines = lines.filter(l => !l.includes('-->') && !/^\d+$/.test(l.trim()) && l.trim());
+    const txt = textLines.join(' ').replace(/<[^>]+>/g, '');
+    if (txt) result.push({ start, end, text: txt });
+  }
+  return result;
+}
+
+function timeToSec(str) {
+  const parts = str.replace(',', '.').split(':');
+  if (parts.length === 3) return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
+  return 0;
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+document.getElementById('mediaInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('mediaName').textContent = file.name;
+  const url = URL.createObjectURL(file);
+  const isVideo = file.type.startsWith('video/');
+  const vid = document.getElementById('videoEl');
+  const aud = document.getElementById('audioEl');
+  const wrap = document.getElementById('videoWrap');
+  document.getElementById('mediaHint').style.display = 'none';
+  if (isVideo) {
+    vid.src = url; vid.style.display = 'block'; aud.style.display = 'none';
+    wrap.classList.remove('audio-mode');
+    mediaEl = vid;
+  } else {
+    aud.src = url; aud.style.display = 'block'; vid.style.display = 'none';
+    wrap.classList.add('audio-mode');
+    mediaEl = aud;
+  }
+  mediaEl.ontimeupdate = onTimeUpdate;
+  mediaEl.ondurationchange = function() {
+    document.getElementById('progressBar').max = mediaEl.duration;
+    document.getElementById('durTime').textContent = formatTime(mediaEl.duration);
+  };
+  mediaEl.onplay = () => document.getElementById('playBtn').textContent = '⏸ 一時停止';
+  mediaEl.onpause = () => document.getElementById('playBtn').textContent = '▶ 再生';
+});
+
+document.getElementById('srtInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('srtName').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    subtitles = parseSRT(ev.target.result);
+    renderSubtitles();
+  };
+  reader.readAsText(file, 'UTF-8');
+});
+
+document.getElementById('progressBar').addEventListener('input', function() {
+  if (mediaEl) mediaEl.currentTime = parseFloat(this.value);
+});
+
+function renderSubtitles() {
+  const area = document.getElementById('subtitleArea');
+  if (!subtitles.length) { area.innerHTML = '<div class="hint">字幕が見つかりませんでした</div>'; return; }
+  area.innerHTML = subtitles.map((s, i) =>
+    `<div class="sub-line" id="sub-${i}" onclick="seekTo(${s.start}, ${s.end}, ${i})">${s.text}</div>`
+  ).join('');
+}
+
+function seekTo(start, end, idx) {
+  if (!mediaEl) return;
+  mediaEl.currentTime = start;
+  if (loopMode) { loopStart = start; loopEnd = end; }
+  mediaEl.play();
+}
+
+function onTimeUpdate() {
+  const t = mediaEl.currentTime;
+  document.getElementById('curTime').textContent = formatTime(t);
+  document.getElementById('progressBar').value = t;
+  if (loopMode && loopEnd > 0 && t >= loopEnd) {
+    mediaEl.currentTime = loopStart;
+    return;
+  }
+  let newIdx = -1;
+  for (let i = 0; i < subtitles.length; i++) {
+    if (t >= subtitles[i].start && t < subtitles[i].end) { newIdx = i; break; }
+  }
+  if (newIdx === activeIdx) return;
+  activeIdx = newIdx;
+  subtitles.forEach((_, i) => {
+    const el = document.getElementById('sub-' + i);
+    if (!el) return;
+    if (i === activeIdx) {
+      el.className = 'sub-line active';
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (i < activeIdx) {
+      el.className = 'sub-line past';
+    } else {
+      el.className = 'sub-line';
+    }
+  });
+}
+
+function togglePlay() {
+  if (!mediaEl) return;
+  if (mediaEl.paused) mediaEl.play(); else mediaEl.pause();
+}
+
+function toggleLoop() {
+  loopMode = !loopMode;
+  const btn = document.getElementById('loopBtn');
+  if (loopMode) {
+    btn.textContent = 'ループ: ON';
+    btn.className = 'btn loop-btn loop-on';
+    if (activeIdx >= 0) { loopStart = subtitles[activeIdx].start; loopEnd = subtitles[activeIdx].end; }
+  } else {
+    btn.textContent = 'ループ: OFF';
+    btn.className = 'btn loop-btn';
+    loopStart = 0; loopEnd = 0;
+  }
+}
+
+function setSpeed(val) {
+  const v = parseFloat(val);
+  document.getElementById('speedVal').textContent = v.toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + 'x';
+  if (mediaEl) mediaEl.playbackRate = v;
+}
+</script>
+</body>
+</html>
